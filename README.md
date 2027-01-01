@@ -107,7 +107,7 @@ AI-assisted change analysis to the Rule Validation tab (see Roadmap below).
 </tr>
 </table>
 
-**Network Diagram** — pick up to 12 firewalls in an ADOM and see ports, VLANs and VDOMs with addressing, shared-network and IPsec links, peers and a cloud where no link is found.
+**Network Diagram** — pick up to 12 firewalls in an ADOM and see ports, VLANs and VDOMs with addressing, shared-network and IPsec links, peers and a cloud where no link is found. Click a firewall for its **Full details** card: health, HA members, license, policy package, tunnels and routing neighbors.
 
 <img src="docs/screenshots/network-diagram-example.svg" width="100%" alt="Illustrative Network Diagram with two firewalls joined by a /30 link and an IPsec tunnel">
 
@@ -139,7 +139,7 @@ AI-assisted change analysis to the Rule Validation tab (see Roadmap below).
 | **Audit Review** | Management-interface + CIS hardening security audit, nine automated policy hygiene checks (with a comment-based "Exempt" whitelist to permanently silence a reviewed rule), and PSIRT advisory assessment — export as CSV, JSON, or PDF |
 | **Rule Validation** | Pre-change analysis — enter requested flows, select policy packages, get per-flow verdicts; integrates zone segmentation policy checks; optional single-request **AI Assist** mode |
 | **Zone Policy** | Self-contained network segmentation policy browser — query flows, browse zones and rules, validate schema, edit database (admin only) |
-| **Network Diagram** | Topology of up to 12 firewalls in an ADOM: ports, VLANs and VDOMs with addressing, links over shared networks and IPsec, peers, and a cloud where no link is found; Hide IPs and a BCSI footer. See [docs/network-diagram.md](docs/network-diagram.md) |
+| **Network Diagram** | Topology of up to 12 firewalls in an ADOM: ports, VLANs and VDOMs with addressing, links over shared networks and IPsec, peers, and a cloud where no link is found; a Full details card per firewall (health, HA, license, policy package, tunnels, routing); Hide IPs and a BCSI footer. See [docs/network-diagram.md](docs/network-diagram.md) |
 | **Map** | Interactive geographic map of all managed FortiGate devices, coloured by configurable US geographic region |
 | **Config-Delta** | Per-device install-pending diff viewer — shows exactly which FortiOS CLI lines will change on the next install; export queue for CSV, JSON, or PDF change records |
 | **Backup** | AES-256 encrypted ZIP backups of all runtime config; one-time browser download or scheduled with FTP/SFTP remote transfer |
