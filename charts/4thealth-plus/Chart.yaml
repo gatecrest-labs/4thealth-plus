@@ -1,0 +1,12 @@
+apiVersion: v2
+name: 4thealth-plus
+description: "4tHealth+: FortiManager and FortiGate health, network diagram, reviews and planning"
+type: application
+version: 0.1.0
+appVersion: "0.5.0"
+home: https://github.com/gatecrest-labs/4thealth-plus
+sources:
+  - https://github.com/gatecrest-labs/4thealth-plus
+keywords: [fortimanager, fortigate, fortinet]
+maintainers:
+  - name: Gatecrest Labs

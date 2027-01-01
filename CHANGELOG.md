@@ -4,6 +4,9 @@ All notable changes to 4THealth+ are documented in this file.
 
 ## [Unreleased]
 
+### Deployment
+- **Added: Helm chart for Kubernetes (GKE), 2027-01-01.** `charts/4thealth-plus/` deploys 4tHealth+ with one `helm install`, using the same objects, names and settings as the GKE Terraform in gatecrest-labs/terraform-scripts (deploy with one or the other). Secrets stay in a Kubernetes Secret you create, the data disk is kept on `helm uninstall`, and the ingress is off by default (use `kubectl port-forward`). `values-demo.yaml` runs demo mode with no FortiManager and no secret. A new CI workflow, `helm.yml`, lints and renders the chart.
+
 ### Network Diagram (firewall details card)
 - **Added: Full details card.** Click a firewall on the diagram and press **Full details** in the side panel, or double-click the firewall, to open a card with its model, firmware, serial, management IP, FortiManager sync state, installed policy packages, VDOMs, HA mode and members, CPU, memory and session count, ports with no link, IPsec tunnels up or down (and dial-up clients connected), the IPv4 route count, BGP and OSPF neighbors, and FortiCare and FortiGuard license status. Works on peer firewalls too. See [docs/network-diagram.md](docs/network-diagram.md#full-details-card).
 - **Read on demand, never stored.** The card is read when it opens (`GET /api/diagram/adoms/<adom>/devices/<name>/details`) and kept only until the next Draw; **Refresh** reads it again. A firewall FortiManager shows as disconnected is not asked through the proxy, so the card opens at once with FortiManager's inventory, HA members and packages. A read that fails says "not read" on the card, never zero, and the card lists which parts couldn't be read.
