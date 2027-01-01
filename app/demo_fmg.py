@@ -22,6 +22,7 @@ from __future__ import annotations
 import copy
 import ipaddress
 import json
+import random
 import re
 import threading
 from collections import Counter
@@ -183,6 +184,16 @@ class DemoFMG(SyntheticFMG):
             return self._per_vdom(dev, all_vdoms, lambda v: _ipsec_status(entry, v))
         if dev is not None and path == "/api/v2/monitor/vpn/ipsec":
             return []
+        if dev is not None and path == "/api/v2/monitor/system/resource/usage":
+            return _usage(self.seed, device, entry, resource)
+        if dev is not None and path in _NEIGHBOR_PATHS:
+            key = _NEIGHBOR_PATHS[path]
+            rows = (entry or {}).get(key, [])
+            return self._per_vdom(
+                dev,
+                all_vdoms,
+                lambda v: [r for r in rows if r.get("vdom", "root") == v],
+            )
         return super()._proxy_payload(adom, device, resource)
 
     @staticmethod
@@ -190,6 +201,28 @@ class DemoFMG(SyntheticFMG):
         if not all_vdoms:
             return build("root")
         return [{"vdom": v["name"], "results": build(v["name"])} for v in dev["vdom"]]
+
+
+_NEIGHBOR_PATHS = {
+    "/api/v2/monitor/router/bgp/neighbors": "bgp",
+    "/api/v2/monitor/router/ospf/neighbors": "ospf",
+}
+_USAGE_RANGES = {"cpu": (3, 55), "mem": (25, 70), "session": (800, 60000)}
+
+
+def _usage(seed: int, device: str, entry: dict | None, resource: str) -> dict:
+    """``resource/usage`` answer for cpu, mem or session: the diagram fleet's
+    seed ``usage`` values, a steady made-up value for every other device."""
+    query = resource.partition("?")[2]
+    params = dict(p.partition("=")[::2] for p in query.split("&") if p)
+    key = params.get("resource", "cpu")
+    if key not in _USAGE_RANGES:
+        return {}
+    value = (entry or {}).get("usage", {}).get(key)
+    if value is None:
+        lo, hi = _USAGE_RANGES[key]
+        value = random.Random(f"{seed}:usage:{device}:{key}").randint(lo, hi)
+    return {key: [{"interval": "1-min", "current": value}]}
 
 
 def _demo_routes(vdom: str) -> list[dict]:

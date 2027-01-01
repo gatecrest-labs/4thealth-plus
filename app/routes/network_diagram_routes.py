@@ -9,7 +9,7 @@ import logging
 
 from flask import Blueprint, jsonify, render_template, request, session
 
-from app import inventory, network_diagram_data, registry
+from app import inventory, network_diagram_data, network_diagram_details, registry
 from app.app_logger import app_log
 from app.config import Config
 from app.decorators import check_adom_access, tab_required
@@ -129,6 +129,33 @@ def diagram_build(adom: str):
     except Exception as exc:
         return internal_api_error(_AREA, exc)
     return jsonify(graph)
+
+
+@bp.route("/api/diagram/adoms/<adom>/devices/<name>/details")
+@tab_required("network_diagram")
+def diagram_device_details(adom: str, name: str):
+    """One firewall's details card: health, HA, license, policy package, state.
+
+    Read when the user opens the card, never cached. A firewall FortiManager
+    shows as disconnected is not asked through the proxy; see
+    ``app/network_diagram_details.py``.
+    """
+    if err := check_adom_access(adom):
+        return err
+    name = name.strip()
+    if not name or len(name) > 80:
+        return jsonify({"error": "Not a firewall name"}), 400
+    try:
+        with make_client() as client:
+            devices = inventory.devices(client, adom) or []
+        card = network_diagram_details.collect(adom, name, devices)
+    except network_diagram_details.UnknownFirewall:
+        return jsonify({"error": f"Not a firewall in {adom}: {name}"}), 404
+    except FMGError as exc:
+        return upstream_api_error(_AREA, exc)
+    except Exception as exc:
+        return internal_api_error(_AREA, exc)
+    return jsonify(card)
 
 
 @bp.route("/api/diagram/adoms/<adom>/export-log", methods=["POST"])

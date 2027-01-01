@@ -51,6 +51,8 @@
     showUnaddressed: false,
     expanded: new Set(),
     focus: null, // {kind: "fw"|"pill", fw, iface}
+    cards: new Map(), // firewall name -> details card read this drawing
+    cardOpen: null, // firewall name whose details card is showing
     view: null, // {x, y, w, h}
     bounds: null,
   };
@@ -129,6 +131,7 @@
 
   async function loadDevices() {
     state.adom = $("ndAdom").value;
+    state.cards.clear();
     state.devices = [];
     state.picked = [];
     renderPicker();
@@ -199,6 +202,7 @@
   async function draw() {
     if (!state.adom || !state.picked.length) return;
     togglePicker(false);
+    closeCard();
     $("ndDraw").disabled = true;
     const live = state.mode === "live";
     setStatus(
@@ -216,6 +220,7 @@
         }
       );
       state.focus = null;
+      state.cards.clear();
       state.expanded.clear();
       state.view = null;
       render();
@@ -459,6 +464,10 @@
     card.addEventListener("click", (ev) => {
       ev.stopPropagation();
       setFocus({ kind: "fw", fw: fw.id });
+    });
+    card.addEventListener("dblclick", (ev) => {
+      ev.stopPropagation();
+      openCard(fw.id);
     });
     card.addEventListener("keydown", (ev) => {
       if (ev.key === "Enter" || ev.key === " ") {
@@ -837,11 +846,17 @@
       row(dl, "Live", words[fw.live && fw.live.state] || "not read");
     }
     box.appendChild(dl);
+    const more = html("button", "btn btn-secondary btn-sm nd-details-more", "Full details");
+    more.type = "button";
+    more.id = "ndFullDetails";
+    more.addEventListener("click", () => openCard(fw.id));
+    box.appendChild(more);
     box.appendChild(
       html(
         "div",
         "nd-details-note",
-        "CPU, memory and sessions are on the Firewalls tab. This panel shows config and link state."
+        "Full details reads health, HA, license, tunnels and routing for this firewall " +
+          "through FortiManager. Double-clicking the firewall opens it too."
       )
     );
   }
@@ -871,6 +886,273 @@
     const ul = html("ul", "nd-details-links");
     for (const t of items) ul.appendChild(html("li", "", mask(t)));
     box.appendChild(ul);
+  }
+
+  // ── Full details card ─────────────────────────────────────────────────────
+  // One firewall's health, HA, license, tunnels and routing, read on demand
+  // through FortiManager (GET .../devices/<name>/details) and kept only for
+  // this drawing. Refresh reads it again.
+
+  const HA_WORDS = { "a-p": "Active-passive", "a-a": "Active-active" };
+  const LEVEL_WORDS = { green: "normal", yellow: "above warning", red: "above critical", offline: "offline", unknown: "not read" };
+  const LIC_WORDS = {
+    licensed: "Licensed",
+    expired: "Expired",
+    unregistered: "Not registered",
+    offline: "Offline",
+    unknown: "Unknown",
+    none: "No license",
+  };
+  const FG_SUBS = [
+    ["antivirus", "Antivirus"],
+    ["ips", "IPS"],
+    ["web_filtering", "Web filtering"],
+    ["appctrl", "Application control"],
+    ["antispam", "Anti-spam"],
+    ["outbreak_prevention", "Outbreak prevention"],
+    ["firmware_updates", "Firmware updates"],
+    ["forticloud_sandbox", "FortiCloud sandbox"],
+    ["ai_malware_detection", "AI malware detection"],
+    ["blacklisted_certificates", "Blocklisted certificates"],
+  ];
+
+  function openCard(name) {
+    state.cardOpen = name;
+    $("ndCardModal").classList.remove("hidden");
+    $("ndCardTitle").textContent = name;
+    if (state.cards.has(name)) renderCard(name);
+    else loadCard(name);
+    $("ndCardClose").focus();
+  }
+
+  function closeCard() {
+    if (!state.cardOpen) return;
+    state.cardOpen = null;
+    $("ndCardModal").classList.add("hidden");
+    const more = $("ndFullDetails");
+    if (more) more.focus();
+  }
+
+  async function loadCard(name) {
+    const body = $("ndCardBody");
+    const refresh = $("ndCardRefresh");
+    body.textContent = "";
+    body.appendChild(html("p", "nd-details-empty", `Reading ${name} through FortiManager…`));
+    refresh.disabled = true;
+    try {
+      const card = await getJson(
+        `/api/diagram/adoms/${encodeURIComponent(state.adom)}/devices/${encodeURIComponent(name)}/details`
+      );
+      state.cards.set(name, card);
+      if (state.cardOpen === name) renderCard(name);
+    } catch (err) {
+      if (state.cardOpen === name) {
+        body.textContent = "";
+        body.appendChild(html("p", "nd-status-error", `Couldn't read ${name}: ${err.message}`));
+      }
+    } finally {
+      refresh.disabled = false;
+    }
+  }
+
+  function notRead(value, fmt) {
+    return value === null || value === undefined ? "not read" : fmt(value);
+  }
+
+  function cardItem(grid, label, value, cls) {
+    const item = html("div", "detail-item");
+    item.appendChild(html("span", "detail-label", label));
+    item.appendChild(html("span", `detail-value${cls ? " " + cls : ""}`, mask(value)));
+    grid.appendChild(item);
+    return item;
+  }
+
+  function cardSection(body, title) {
+    body.appendChild(html("div", "section-title", title));
+    const grid = html("div", "detail-grid nd-card-grid");
+    body.appendChild(grid);
+    return grid;
+  }
+
+  function meter(grid, label, pct, level) {
+    const item = cardItem(grid, label, notRead(pct, (v) => `${Math.round(v)}%`));
+    if (pct !== null && pct !== undefined) {
+      const bar = html("div", `nd-meter nd-level-${level || "unknown"}`);
+      const fill = html("span");
+      fill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+      bar.appendChild(fill);
+      bar.title = LEVEL_WORDS[level] || "";
+      item.appendChild(bar);
+    }
+  }
+
+  function downText(part, noun) {
+    if (!part) return "not read";
+    let t = `${part.up} up`;
+    if (part.down) {
+      t += `, ${part.down} down: ${part.down_names.join(", ")}`;
+      if (part.down > part.down_names.length) t += ` and ${part.down - part.down_names.length} more`;
+    }
+    return t + (noun || "");
+  }
+
+  function neighborText(part) {
+    if (!part) return "not read";
+    if (!part.total) return "none";
+    let t = `${part.up} of ${part.total} up`;
+    if (part.down && part.down.length) t += ` · down: ${part.down.join(", ")}`;
+    return t;
+  }
+
+  function renderCard(name) {
+    const card = state.cards.get(name);
+    const body = $("ndCardBody");
+    if (!card) return;
+    body.textContent = "";
+
+    const head = html("div", "detail-header");
+    const dot = html("span", `status-dot ${card.online === false ? "offline" : card.health.status}`);
+    dot.title = LEVEL_WORDS[card.online === false ? "offline" : card.health.status] || "";
+    head.appendChild(dot);
+    const who = html("div");
+    who.appendChild(html("span", "detail-hostname", card.name));
+    if (card.description) who.appendChild(html("div", "device-desc", card.description));
+    head.appendChild(who);
+    head.appendChild(html("span", "detail-adom-badge", card.adom));
+    body.appendChild(head);
+
+    if (card.online === false) {
+      body.appendChild(
+        html(
+          "p",
+          "nd-card-note nd-card-warn",
+          "FortiManager shows this firewall disconnected, so it wasn't asked. " +
+            "The inventory, HA members and policy packages below are FortiManager's."
+        )
+      );
+    } else if (card.unread && card.unread.length) {
+      body.appendChild(
+        html(
+          "p",
+          "nd-card-note nd-card-warn",
+          `Couldn't read ${card.unread.join(", ")} from the firewall. Those parts say "not read".`
+        )
+      );
+    }
+
+    const inv = cardSection(body, "Inventory");
+    cardItem(inv, "Model", card.model || "n/a");
+    cardItem(inv, "Firmware", card.firmware || "n/a");
+    cardItem(inv, "Serial", card.serial || "n/a");
+    cardItem(inv, "Management IP", card.mgmt_ip || "n/a");
+    cardItem(
+      inv,
+      "FMG sync",
+      card.in_sync === true ? "in sync" : card.in_sync === false ? "out of sync, config may differ" : "unknown"
+    );
+    cardItem(
+      inv,
+      "Policy package",
+      card.policy_packages.length
+        ? card.policy_packages
+            .map((p) => (card.policy_packages.length > 1 || (p.vdom && p.vdom !== "root") ? `${p.name} (${p.vdom})` : p.name))
+            .join(", ")
+        : "none installed"
+    );
+    cardItem(
+      inv,
+      "VDOMs",
+      card.vdoms.map((v) => (card.vdoms.length > 1 && v === card.mgmt_vdom ? `${v} (management)` : v)).join(", ")
+    );
+
+    if (card.online !== false) {
+      const h = cardSection(body, "Health");
+      meter(h, "CPU", card.health.cpu, card.health.cpu_level);
+      meter(h, "Memory", card.health.mem, card.health.mem_level);
+      cardItem(h, "Sessions", notRead(card.health.sessions, (v) => v.toLocaleString()));
+      cardItem(h, "Status", LEVEL_WORDS[card.health.status] || card.health.status);
+    }
+
+    const ha = cardSection(body, "High availability");
+    cardItem(ha, "Mode", card.ha.mode ? HA_WORDS[card.ha.mode] || card.ha.mode : "Standalone");
+    if (card.ha.members.length) {
+      const table = html("table", "data-table nd-card-table");
+      const thead = html("thead");
+      const hr = html("tr");
+      for (const t of ["Member", "Role", "Priority", "Serial", "FMG sees it"]) hr.appendChild(html("th", "", t));
+      thead.appendChild(hr);
+      table.appendChild(thead);
+      const tb = html("tbody");
+      for (const m of card.ha.members) {
+        const tr = html("tr");
+        tr.appendChild(html("td", "", m.name));
+        tr.appendChild(html("td", "", m.role || ""));
+        tr.appendChild(html("td", "", m.priority === null || m.priority === undefined ? "" : String(m.priority)));
+        tr.appendChild(html("td", "", m.serial));
+        tr.appendChild(html("td", "", m.up === true ? "up" : m.up === false ? "down" : "unknown"));
+        tb.appendChild(tr);
+      }
+      table.appendChild(tb);
+      body.appendChild(table);
+    }
+
+    if (card.online !== false) {
+      const st = cardSection(body, "Ports and tunnels (now)");
+      let ports = downText(card.interfaces);
+      if (card.interfaces && card.interfaces.unused_down) {
+        ports += ` · ${card.interfaces.unused_down} unaddressed with no link`;
+      }
+      cardItem(st, "Ports", ports, card.interfaces && card.interfaces.down ? "nd-card-bad" : "");
+      let tunnels = card.ipsec && !card.ipsec.up && !card.ipsec.down ? "none" : downText(card.ipsec);
+      if (card.ipsec && card.ipsec.dialup_clients) tunnels += ` · ${card.ipsec.dialup_clients} dial-up connected`;
+      cardItem(st, "IPsec tunnels", tunnels, card.ipsec && card.ipsec.down ? "nd-card-bad" : "");
+
+      const r = cardSection(body, "Routing (now)");
+      cardItem(r, "IPv4 routes", notRead(card.routing.ipv4_routes, (v) => v.toLocaleString()));
+      const bgp = card.routing.bgp;
+      cardItem(r, "BGP neighbors", neighborText(bgp), bgp && bgp.up < bgp.total ? "nd-card-bad" : "");
+      const ospf = card.routing.ospf;
+      cardItem(r, "OSPF neighbors", neighborText(ospf), ospf && ospf.up < ospf.total ? "nd-card-bad" : "");
+
+      const lic = card.license;
+      const l = cardSection(body, "License");
+      cardItem(
+        l,
+        "FortiCare",
+        lic ? `${LIC_WORDS[lic.status] || lic.status}${lic.expires ? ` · expires ${lic.expires}` : ""}` : "not read",
+        lic && lic.status === "expired" ? "nd-card-bad" : ""
+      );
+      const subs = (lic && lic.subscriptions) || {};
+      const known = FG_SUBS.filter(([k]) => subs[k] && subs[k].status && subs[k].status !== "unknown");
+      if (known.length) {
+        const table = html("table", "data-table nd-card-table");
+        const thead = html("thead");
+        const hr = html("tr");
+        for (const t of ["FortiGuard", "Status", "Expires"]) hr.appendChild(html("th", "", t));
+        thead.appendChild(hr);
+        table.appendChild(thead);
+        const tb = html("tbody");
+        for (const [k, label] of known) {
+          const tr = html("tr");
+          tr.appendChild(html("td", "", label));
+          tr.appendChild(html("td", subs[k].status === "expired" ? "nd-card-bad" : "", LIC_WORDS[subs[k].status] || subs[k].status));
+          tr.appendChild(html("td", "", subs[k].expires || "—"));
+          tb.appendChild(tr);
+        }
+        table.appendChild(tb);
+        body.appendChild(table);
+      }
+    }
+
+    const when = card.read_at ? new Date(card.read_at) : null;
+    body.appendChild(
+      html(
+        "p",
+        "nd-card-note",
+        `Read through FortiManager${when && !isNaN(when) ? ` at ${when.toLocaleTimeString()}` : ""}. ` +
+          "Not stored; Refresh reads it again."
+      )
+    );
   }
 
   // ── Export ────────────────────────────────────────────────────────────────
@@ -1097,6 +1379,7 @@
     });
     document.addEventListener("keydown", (ev) => {
       if (ev.key === "Escape") {
+        closeCard();
         togglePicker(false);
         toggleExport(false);
       }
@@ -1115,11 +1398,17 @@
     $("ndHideIps").addEventListener("change", (ev) => {
       state.hideIps = ev.target.checked;
       render();
+      if (state.cardOpen) renderCard(state.cardOpen);
     });
     $("ndShowUnaddressed").addEventListener("change", (ev) => {
       state.showUnaddressed = ev.target.checked;
       state.view = null;
       render();
+    });
+    $("ndCardClose").addEventListener("click", closeCard);
+    $("ndCardRefresh").addEventListener("click", () => state.cardOpen && loadCard(state.cardOpen));
+    $("ndCardModal").addEventListener("click", (ev) => {
+      if (ev.target === $("ndCardModal")) closeCard();
     });
     $("ndZoomIn").addEventListener("click", () => zoom(1 / 1.25));
     $("ndZoomOut").addEventListener("click", () => zoom(1.25));

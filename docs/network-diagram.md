@@ -26,7 +26,9 @@ On the drawing:
 
 - **Wheel** zooms, **drag** pans, **Fit** brings everything back into view.
 - **Click** a firewall, a port or a link to highlight it and dim the rest. The
-  details panel on the right shows what was clicked.
+  details panel on the right shows what was clicked. For a firewall, **Full
+  details** (or a double-click on the firewall) opens its
+  [details card](#full-details-card).
 - **Hide IPs** replaces every IPv4 address with `x.x.x.x` before you take a
   screenshot. It only changes what your browser shows.
 - **Show unaddressed** adds ports that have no IP address. They are hidden by
@@ -76,6 +78,34 @@ tab.
 Two firewalls that share a larger LAN subnet (bigger than `/30`, not WAN role) are
 **not** joined by a line, because many sites reuse the same LAN ranges. The
 warnings bar lists those cases so you can check them.
+
+### Full details card
+
+The side panel shows what the diagram already knows about a firewall (its
+config). **Full details** opens a card that reads the rest for that one firewall,
+through FortiManager, when you open it:
+
+| Part | What it shows | Read from |
+|---|---|---|
+| Inventory | Model, firmware, serial, management IP, FortiManager sync state, installed policy packages, VDOMs (the management VDOM marked) | FortiManager (dvmdb, policy package scope) |
+| Health | CPU and memory with a bar colored by the `CPU_WARN`/`CPU_CRIT` and `MEM_WARN`/`MEM_CRIT` thresholds, and the session count | The firewall, `monitor/system/resource/usage` |
+| High availability | Mode and each member's role, priority, serial and whether FortiManager sees it up | FortiManager (dvmdb) |
+| Ports and tunnels | Ports up; addressed ports with no link, by name; how many unaddressed ports have no link; IPsec tunnels up and down, and dial-up clients connected | The firewall, `monitor/system/interface` and `monitor/vpn/ipsec` |
+| Routing | IPv4 route count, BGP and OSPF neighbors up of total, with the addresses of those that aren't up | The firewall, `monitor/router/ipv4`, `bgp/neighbors`, `ospf/neighbors` |
+| License | FortiCare status and expiry, and each FortiGuard subscription FortiOS reports | The firewall, `monitor/license/status` (retried under the management VDOM when that isn't root) |
+
+- The card works for peer firewalls too.
+- It is read when it opens and kept until you press **Draw** again or change
+  ADOM. **Refresh** reads it again. Nothing is stored on the server.
+- A firewall FortiManager shows as disconnected isn't asked, so its card opens at
+  once with FortiManager's inventory, HA members and packages, and says so.
+- A part that couldn't be read says **not read**, never zero, and a line at the
+  top lists what couldn't be read (for example when the API token's admin profile
+  doesn't allow a monitor call).
+- **Hide IPs** masks the management IP and neighbor addresses on the card too, and
+  the handling footer sits under it.
+- Anyone with the Network Diagram tab can open the card; it shows a subset of
+  what the Firewalls tab's device window shows.
 
 ### Export
 
@@ -151,6 +181,7 @@ always have it. ADOM access follows the group's allowed ADOMs, as on every other
 | GET | `/api/diagram/adoms` | ADOMs the user may draw (FortiManager `Forti*` ADOMs left out) |
 | GET | `/api/diagram/adoms/<adom>/devices` | Picker rows: name, model, version, HA, VDOMs, in sync |
 | POST | `/api/diagram/adoms/<adom>/export-log` | Body `{"format": "html"\|"pdf"\|"print", "devices": [names], "mode": "config"\|"live", "hide_ips": bool}`. Writes a log line and returns 204; changes nothing else |
+| GET | `/api/diagram/adoms/<adom>/devices/<name>/details` | One firewall's details card: `model`, `firmware`, `serial`, `mgmt_ip`, `in_sync`, `vdoms`, `policy_packages`, `ha` (`mode`, `members`), `health` (`cpu`, `mem`, `sessions`, `status`), `interfaces`, `ipsec`, `routing` (`ipv4_routes`, `bgp`, `ospf`), `license`, `online` and `unread` (parts that couldn't be read). A part that wasn't read is `null`. 404 when the firewall isn't in the ADOM |
 | POST | `/api/diagram/adoms/<adom>/build` | Body `{"devices": [names], "mode": "config" \| "live"}`. Returns the graph: firewalls, links, stubs, clouds, warnings. In live mode each firewall has `live.state` (`ok`, `partial`, `offline`, `unreachable`), each port `live` (`up`, `down`, `admin-down` or null), each link and stub `status` (`up`, `down`, `idle` for a dial-up with no clients, or null) |
 
 ## Demo mode
@@ -163,6 +194,11 @@ an SD-WAN zone and a cloud. In **Live**, the `/30` between `FW-DAL-CORE` and
 is down, the `to-partner` tunnel is down, the `to-msp` tunnel is up and two
 dial-up clients are connected. The seed's `live_down`, `tunnels_down` and
 `dialup_clients` fields set this.
+
+The **Full details** card for these three firewalls reads the seed's `usage`
+(CPU, memory, sessions), `bgp` and `ospf` fields: `FW-MSP-EDGE` runs above the
+CPU warning threshold, and its BGP neighbor over the down `/30` is not up.
+Every other demo firewall answers steady made-up CPU, memory and session figures.
 
 ## For contributors
 
@@ -181,7 +217,14 @@ dial-up clients are connected. The seed's `live_down`, `tunnels_down` and
 - `FMGClient.get_device_db_interfaces`, `get_device_db_ipsec_phase1` and
   `get_device_db_sdwan_members` read the device database with `verbose: 1` so enum
   fields come back as names.
-- `app/routes/network_diagram_routes.py` has the page and the three API routes.
+- `app/network_diagram_details.py` reads the details card: `collect(adom, name,
+  devices)` reads the packages from FortiManager and, unless the firewall is
+  offline, the monitor resources in a small thread pool (4 workers, one client
+  each); `build_card` and the `*_summary` helpers are pure. A failed read goes in
+  `unread` and its part is `null`. Tests in `tests/test_network_diagram_details.py`.
+- `FMGClient.get_device_monitor_strict` / `get_device_monitor_list` read one
+  monitor resource through the proxy and raise `FMGError` on any refusal.
+- `app/routes/network_diagram_routes.py` has the page and the API routes.
 - `app/static/js/network_diagram.js` draws plain SVG (no library); element IDs are
   prefixed `nd`, CSS classes `nd-`. Its export code clones the SVG, gathers the
   `:root` light variables and the `.nd-` style rules, and calls the builder.
