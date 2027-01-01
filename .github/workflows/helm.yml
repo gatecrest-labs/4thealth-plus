@@ -1,0 +1,32 @@
+# Lints the Helm chart and renders it, with the default settings and (where there is one) the
+# demo settings. Needs no cluster.
+name: Helm chart
+
+on:
+  push:
+    branches: [main, develop]
+    paths: ["charts/**", ".github/workflows/helm.yml"]
+  pull_request:
+    paths: ["charts/**", ".github/workflows/helm.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+
+      - name: Lint and render
+        env:
+          IMAGE: --set image.repository=registry.example/4thealth-plus --set image.tag=ci
+        run: |
+          helm lint --strict charts/4thealth-plus $IMAGE --set env.FMG_PRIMARY_HOST=lint.example
+          helm template 4thealth-plus charts/4thealth-plus $IMAGE --set env.FMG_PRIMARY_HOST=lint.example > /dev/null
+          helm lint --strict charts/4thealth-plus -f charts/4thealth-plus/values-demo.yaml $IMAGE
+          helm template 4thealth-plus charts/4thealth-plus -f charts/4thealth-plus/values-demo.yaml $IMAGE > /dev/null

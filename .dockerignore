@@ -16,3 +16,4 @@ ansible/
 *.html
 .git/
 .claude/
+charts/

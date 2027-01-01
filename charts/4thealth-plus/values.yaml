@@ -1,0 +1,151 @@
+# Default settings for the 4tHealth+ chart. Override them with --set or your own -f values file.
+# Secrets never go in here: the pod reads them from a Kubernetes Secret you create (see secret).
+
+# The image scripts/build-push.sh (in gatecrest-labs/terraform-scripts) built and pushed.
+image:
+  repository: ""  # e.g. us-central1-docker.pkg.dev/my-project/gatecrest/4thealth-plus
+  tag: ""  # the commit tag build-push.sh printed
+  digest: ""  # use instead of tag to pin an exact image (sha256:...)
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# Object names default to "4thealth-plus", the same names the Terraform in terraform-scripts uses, so the
+# secret scripts there work unchanged. Deploy an app with Terraform or with this chart, not both.
+nameOverride: ""
+
+
+port: 8100
+runAsUid: 999
+probe:
+  type: http  # http or tcp
+  path: /api/health
+
+# The web process. Schedulers run in the collector container (RUN_SCHEDULERS below).
+command: ["gunicorn", "--workers", "2", "--threads", "4", "--worker-class", "gthread",
+  "--bind", "0.0.0.0:8100", "--timeout", "120", "--worker-tmp-dir", "/dev/shm",
+  "--access-logfile", "-", "--error-logfile", "-", "wsgi:app"]
+
+# Other processes in the same pod. They share the image, settings and disk; env adds or
+# overrides settings. A value of null (as values-demo.yaml sets) leaves one out.
+extraContainers:
+  collector:
+    command: ["python", "-m", "app.collector"]
+    env:
+      RUN_SCHEDULERS: inline
+
+# Non-secret settings. A value of null leaves a setting out.
+env:
+  COOKIE_SECURE: "true"
+  TRUSTED_PROXY_COUNT: "1"
+  COLLECTOR_DB_PATH: /app/data/collector_state.db
+  RUN_SCHEDULERS: "off"
+  FMG_PRIMARY_HOST: ""  # required
+  # With configFiles.caCertificate set, also set REQUESTS_CA_BUNDLE: /app/ca.pem
+requiredEnv: [FMG_PRIMARY_HOST]
+
+# The pod reads these from an existing Secret (default name "4thealth-plus-secrets"). The chart
+# never holds their values; keys is only used to print the command that creates the secret.
+secret:
+  enabled: true
+  name: ""
+  keys: [SECRET_KEY, FMG_API_TOKEN]
+
+# Starting content for every file the app writes, kept on the data disk. An existing file is
+# never replaced. Each path needs a different file name.
+fileMounts:
+  users: {path: /app/users.json, content: "{}"}
+  groups: {path: /app/groups.json, content: "{}"}
+  appSettings: {path: /app/app_settings.json, content: "{}"}
+  smtpConfig: {path: /app/smtp_config.json, content: "{}"}
+  logSourceConfig: {path: /app/log_source_config.json, content: "{}"}
+  executiveBriefing: {path: /app/executive_briefing.json, content: "{}"}
+  configDiffJobs: {path: /app/config_diff_jobs.json, content: "[]"}
+  deviceReviewJobs: {path: /app/device_review_jobs.json, content: "[]"}
+  ruleHygieneJobs: {path: /app/rule_hygiene_jobs.json, content: "[]"}
+  natReportJobs: {path: /app/nat_report_jobs.json, content: "[]"}
+  rulePolicyJobs: {path: /app/rule_policy_jobs.json, content: "[]"}
+  packageChangeAlerts: {path: /app/package_change_alerts.json, content: "[]"}
+  summaryHistory: {path: /app/summary_history.json, content: "[]"}
+  # The app treats an unreadable file here the same as a missing one, so these start empty.
+  licenseStatus: {path: /app/license_status.json, content: ""}
+  deviceBackup: {path: /app/device_backup.json, content: ""}
+  mapRegions: {path: /app/map_regions.json, content: ""}
+  apiTokens: {path: /app/api_tokens.json, content: '{"tokens":[]}'}
+  policyDb: {path: /app/policy_db.json, content: '{"zones":{},"policies":[]}'}
+  # The default backup folder is not writable in the container.
+  backupConfig: {path: /app/backup_config.json, content: '{"backup_dir":"/app/data/backups"}'}
+  # Edited from the Admin page. This is only what it starts with: a copy of naming.example.yaml.
+  naming: {path: /app/naming.yaml, content: "", chartFile: files/naming.yaml}
+
+# Read-only settings files. content, if set, replaces the copy shipped in files/. An entry with
+# neither is left out. Give one from a file with --set-file, e.g.
+#   --set-file configFiles.reviewRequirements.content=review_requirements.yaml
+configFiles:
+  # What "Reset to defaults" on the naming page copies.
+  namingExample: {path: /app/naming.example.yaml, content: "", chartFile: files/naming.yaml}
+  reviewRequirements: {path: /app/review_requirements.yaml, content: "", chartFile: files/review_requirements.yaml}
+  protocolSeverity: {path: /app/protocol_severity.json, content: ""}
+  caCertificate: {path: /app/ca.pem, content: ""}
+
+# Files that hold secrets, read by key from an existing Secret (default "4thealth-plus-files").
+# To use an infra targets file: --set secretFiles.infraTargets.enabled=true
+secretFiles:
+  infraTargets: {enabled: false, path: /app/infra_targets.json, key: infra_targets.json}
+secretFilesSecretName: ""
+
+# SQLite databases and folders the app writes beside its code, linked onto the data disk at start.
+linkedFiles: [/app/login_events.db, /app/host_metrics.db, /app/ai_usage.db, /app/psirt.db]
+linkedDirs: [/app/backups, /app/.demo-data]
+
+# The data disk. Everything the app writes lives here.
+persistence:
+  mountPath: /app/data
+  size: 10Gi
+  # Empty uses the cluster's default class. On the terraform-scripts platform use gatecrest-retain,
+  # which keeps the disk if the claim is ever deleted.
+  storageClass: ""
+  volumeName: ""  # a retained volume to reattach, e.g. one Terraform created before
+  existingClaim: ""  # use a claim you made yourself instead of creating one
+  keepOnUninstall: true  # "helm uninstall" leaves the claim and disk (and their cost) in place
+
+# GKE Autopilot needs the ephemeral-storage request and limit to match.
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+    ephemeral-storage: 1Gi
+  limits:
+    cpu: "1"
+    memory: 1Gi
+    ephemeral-storage: 1Gi
+
+# The images are built for amd64. GKE Autopilot adds this itself if it is missing.
+tolerations:
+  - key: kubernetes.io/arch
+    operator: Equal
+    value: amd64
+    effect: NoSchedule
+nodeSelector: {}
+hostAliases: []
+# For the app to reach other apps by their https host names inside the cluster, point those names
+# at the Traefik service's cluster IP, e.g.
+#   hostAliases: [{ip: 10.1.2.3, hostnames: [4tlog.lab.example]}]
+podAnnotations: {}
+
+# Off by default: reach the app with kubectl port-forward (see the install notes). On the
+# terraform-scripts platform, turn it on with a host name that resolves to the internal entry point.
+ingress:
+  enabled: false
+  className: traefik
+  host: ""
+  tlsSecretName: ""  # leave empty to use Traefik's default certificate
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+
+# Inbound only, from the ingress controller's namespace and any namespaces listed here. The app
+# can still reach the systems it monitors.
+networkPolicy:
+  enabled: true
+  ingressNamespace: traefik
+  allowedClientNamespaces: []

@@ -4,6 +4,9 @@ All notable changes to 4THealth+ are documented in this file.
 
 ## [Unreleased]
 
+### Deployment
+- **Added: Helm chart for Kubernetes (GKE), 2027-01-01.** `charts/4thealth-plus/` deploys 4tHealth+ with one `helm install`, using the same objects, names and settings as the GKE Terraform in gatecrest-labs/terraform-scripts (deploy with one or the other). Secrets stay in a Kubernetes Secret you create, the data disk is kept on `helm uninstall`, and the ingress is off by default (use `kubectl port-forward`). `values-demo.yaml` runs demo mode with no FortiManager and no secret. A new CI workflow, `helm.yml`, lints and renders the chart.
+
 ### Dependencies
 - **Changed: minimum versions raised from Dependabot (2026-12-31).** anthropic 2.25.0, openai 3.76.1, APScheduler 3.11.4 and pysnmp 7.1.38, with `uv.lock` refreshed (it now pins openai 3.77.0). No code changes; lint and the test suite pass.
 
