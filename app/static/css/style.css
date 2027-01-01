@@ -3190,6 +3190,19 @@ a:hover { text-decoration: underline; }
 .nd-dl dt { color: var(--text-muted); }
 .nd-dl dd { word-break: break-word; }
 .nd-details-links { padding-left: 1rem; }
+.nd-details-more { margin-top: .7rem; }
+.nd-card-dialog { max-width: 760px; }
+.nd-card-actions { display: flex; align-items: center; gap: .6rem; }
+.nd-card-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); margin-bottom: 1rem; }
+.nd-card-table { font-size: .85rem; margin-bottom: 1rem; }
+.nd-card-note { color: var(--text-muted); font-size: .8rem; margin: .4rem 0 .9rem; }
+.nd-card-warn { color: var(--warning); font-weight: 600; }
+.nd-card-bad { color: var(--danger); }
+.nd-card-footer { padding: 0 1.5rem 1rem; margin-top: 0; }
+.nd-meter { height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; margin-top: .2rem; }
+.nd-meter span { display: block; height: 100%; background: var(--status-green); }
+.nd-meter.nd-level-yellow span { background: var(--status-yellow); }
+.nd-meter.nd-level-red span { background: var(--status-red); }
 .nd-legend { display: flex; flex-wrap: wrap; gap: 1.2rem; font-size: .78rem; color: var(--text-muted); margin-top: .5rem; }
 .nd-legend span { display: inline-flex; align-items: center; gap: .35rem; }
 .nd-footer { margin-top: .5rem; font-size: .78rem; color: var(--text-muted); font-weight: 600; }

@@ -76,6 +76,20 @@
 </div>
 
 <div class="nd-footer" id="ndFooter">{{ footer }}</div>
+
+<div id="ndCardModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="ndCardTitle">
+  <div class="modal-dialog nd-card-dialog">
+    <div class="modal-header">
+      <h3 id="ndCardTitle">Firewall details</h3>
+      <div class="nd-card-actions">
+        <button type="button" class="btn btn-secondary btn-sm" id="ndCardRefresh">Refresh</button>
+        <button type="button" class="modal-close" id="ndCardClose" aria-label="Close">&times;</button>
+      </div>
+    </div>
+    <div class="modal-body" id="ndCardBody" aria-live="polite"></div>
+    <div class="nd-footer nd-card-footer">{{ footer }}</div>
+  </div>
+</div>
 {% endblock %}
 
 {% block scripts %}
@@ -87,5 +101,5 @@
   };
 </script>
 <script src="{{ url_for('static', filename='js/network_diagram_export.js') }}?v=1"></script>
-<script src="{{ url_for('static', filename='js/network_diagram.js') }}?v=4"></script>
+<script src="{{ url_for('static', filename='js/network_diagram.js') }}?v=5"></script>
 {% endblock %}

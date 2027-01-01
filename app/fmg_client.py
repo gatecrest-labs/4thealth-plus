@@ -1897,6 +1897,32 @@ class FMGClient:
                 }
         return out
 
+    def get_device_monitor_strict(self, adom: str, device_name: str, resource: str):
+        """One FortiOS REST answer through FMG's proxy, as the device sent it.
+
+        Raises FMGError when FMG or the device refuses or the device can't be
+        reached, so a caller can tell "zero" apart from "couldn't ask". Used by
+        the Network Diagram details card.
+        """
+        r = self._proxy(adom, device_name, resource)
+        if r.get("proxy_error"):
+            raise FMGError(
+                f"{device_name}: not reachable through FMG "
+                f"({r['proxy_error'].get('message') or r['proxy_error'].get('code')})"
+            )
+        if r.get("rpc_code", 0) != 0:
+            raise FMGError(f"{device_name}: FMG proxy error (code {r['rpc_code']})")
+        if int(r.get("http_status", 200)) >= 400:
+            raise FMGError(f"{device_name}: device returned HTTP {r['http_status']}")
+        return r.get("payload")
+
+    def get_device_monitor_list(
+        self, adom: str, device_name: str, resource: str
+    ) -> list:
+        """Like ``get_device_monitor_strict`` for list answers, flattened across
+        a ``vdom=*`` envelope with each entry tagged by its VDOM."""
+        return self._proxy_strict_list(adom, device_name, resource)
+
     def get_device_ipsec_status(self, adom: str, device_name: str) -> list:
         """Live IPsec tunnels (all VDOMs) from the monitor API; raises FMGError."""
         return self._proxy_strict_list(adom, device_name, self.IPSEC_STATUS_RESOURCE)

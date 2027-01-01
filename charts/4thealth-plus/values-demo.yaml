@@ -1,0 +1,16 @@
+# Demo mode: invented data, no FortiManager, no secret needed.
+#   helm install 4thealth-plus charts/4thealth-plus -n 4thealth-plus --create-namespace \
+#     -f charts/4thealth-plus/values-demo.yaml --set image.repository=<registry>/4thealth-plus --set image.tag=<tag>
+# One gunicorn worker: without SECRET_KEY each worker would make its own.
+command: ["gunicorn", "--workers", "1", "--threads", "8", "--worker-class", "gthread",
+  "--bind", "0.0.0.0:8100", "--timeout", "120", "--worker-tmp-dir", "/dev/shm",
+  "--access-logfile", "-", "--error-logfile", "-", "wsgi:app"]
+env:
+  DEMO_MODE: "true"
+  RUN_SCHEDULERS: inline
+  FMG_PRIMARY_HOST: null
+requiredEnv: []
+secret:
+  enabled: false
+extraContainers:
+  collector: null

@@ -4,6 +4,16 @@ All notable changes to 4THealth+ are documented in this file.
 
 ## [Unreleased]
 
+### Deployment
+- **Added: Helm chart for Kubernetes (GKE), 2027-01-01.** `charts/4thealth-plus/` deploys 4tHealth+ with one `helm install`, using the same objects, names and settings as the GKE Terraform in gatecrest-labs/terraform-scripts (deploy with one or the other). Secrets stay in a Kubernetes Secret you create, the data disk is kept on `helm uninstall`, and the ingress is off by default (use `kubectl port-forward`). `values-demo.yaml` runs demo mode with no FortiManager and no secret. A new CI workflow, `helm.yml`, lints and renders the chart.
+
+### Network Diagram (firewall details card)
+- **Added: Full details card.** Click a firewall on the diagram and press **Full details** in the side panel, or double-click the firewall, to open a card with its model, firmware, serial, management IP, FortiManager sync state, installed policy packages, VDOMs, HA mode and members, CPU, memory and session count, ports with no link, IPsec tunnels up or down (and dial-up clients connected), the IPv4 route count, BGP and OSPF neighbors, and FortiCare and FortiGuard license status. Works on peer firewalls too. See [docs/network-diagram.md](docs/network-diagram.md#full-details-card).
+- **Read on demand, never stored.** The card is read when it opens (`GET /api/diagram/adoms/<adom>/devices/<name>/details`) and kept only until the next Draw; **Refresh** reads it again. A firewall FortiManager shows as disconnected is not asked through the proxy, so the card opens at once with FortiManager's inventory, HA members and packages. A read that fails says "not read" on the card, never zero, and the card lists which parts couldn't be read.
+- **Hide IPs and the BCSI footer apply to the card.** The management IP and neighbor addresses are masked when Hide IPs is on, and the handling footer sits under the card.
+- **Demo mode:** `FW-DAL-CORE`, `FW-MSP-EDGE` and `FW-BRANCH-07` have seeded CPU, memory, sessions and BGP/OSPF neighbors (`usage`, `bgp`, `ospf` in `app/demo_data/network_diagram.json`); every other demo firewall answers steady made-up CPU, memory and session figures.
+- New `FMGClient.get_device_monitor_strict` and `get_device_monitor_list` read one FortiOS monitor resource through the proxy and raise on any refusal, so "zero" is never confused with "couldn't ask".
+
 ### Dependencies
 - **Changed: minimum versions raised from Dependabot (2026-12-31).** anthropic 2.25.0, openai 3.76.1, APScheduler 3.11.4 and pysnmp 7.1.38, with `uv.lock` refreshed (it now pins openai 3.77.0). No code changes; lint and the test suite pass.
 

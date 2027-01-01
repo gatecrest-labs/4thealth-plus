@@ -107,7 +107,7 @@ AI-assisted change analysis to the Rule Validation tab (see Roadmap below).
 </tr>
 </table>
 
-**Network Diagram** — pick up to 12 firewalls in an ADOM and see ports, VLANs and VDOMs with addressing, shared-network and IPsec links, peers and a cloud where no link is found.
+**Network Diagram** — pick up to 12 firewalls in an ADOM and see ports, VLANs and VDOMs with addressing, shared-network and IPsec links, peers and a cloud where no link is found. Click a firewall for its **Full details** card: health, HA members, license, policy package, tunnels and routing neighbors.
 
 <img src="docs/screenshots/network-diagram-example.svg" width="100%" alt="Illustrative Network Diagram with two firewalls joined by a /30 link and an IPsec tunnel">
 
@@ -139,7 +139,7 @@ AI-assisted change analysis to the Rule Validation tab (see Roadmap below).
 | **Audit Review** | Management-interface + CIS hardening security audit, nine automated policy hygiene checks (with a comment-based "Exempt" whitelist to permanently silence a reviewed rule), and PSIRT advisory assessment — export as CSV, JSON, or PDF |
 | **Rule Validation** | Pre-change analysis — enter requested flows, select policy packages, get per-flow verdicts; integrates zone segmentation policy checks; optional single-request **AI Assist** mode |
 | **Zone Policy** | Self-contained network segmentation policy browser — query flows, browse zones and rules, validate schema, edit database (admin only) |
-| **Network Diagram** | Topology of up to 12 firewalls in an ADOM: ports, VLANs and VDOMs with addressing, links over shared networks and IPsec, peers, and a cloud where no link is found; Hide IPs and a BCSI footer. See [docs/network-diagram.md](docs/network-diagram.md) |
+| **Network Diagram** | Topology of up to 12 firewalls in an ADOM: ports, VLANs and VDOMs with addressing, links over shared networks and IPsec, peers, and a cloud where no link is found; a Full details card per firewall (health, HA, license, policy package, tunnels, routing); Hide IPs and a BCSI footer. See [docs/network-diagram.md](docs/network-diagram.md) |
 | **Map** | Interactive geographic map of all managed FortiGate devices, coloured by configurable US geographic region |
 | **Config-Delta** | Per-device install-pending diff viewer — shows exactly which FortiOS CLI lines will change on the next install; export queue for CSV, JSON, or PDF change records |
 | **Backup** | AES-256 encrypted ZIP backups of all runtime config; one-time browser download or scheduled with FTP/SFTP remote transfer |
@@ -339,6 +339,23 @@ registry.register("my_new_tab", "My New Tab", "blueprint.view_function")
 Protect the route with `@tab_required("my_new_tab")`. The new key appears immediately in the Admin group-editor checklist.
 
 ---
+
+## Deploy to Kubernetes (Helm)
+
+[`charts/4thealth-plus/`](charts/4thealth-plus/) deploys 4tHealth+ to GKE, or any Kubernetes cluster, in one command:
+
+```bash
+helm install 4thealth-plus charts/4thealth-plus --namespace 4thealth-plus --create-namespace \
+  --set image.repository=<registry>/4thealth-plus --set image.tag=<tag> \
+  --set env.FMG_PRIMARY_HOST=<FortiManager host>
+```
+
+Add `-f charts/4thealth-plus/values-demo.yaml` to try it in demo mode (leave out `env.FMG_PRIMARY_HOST`).
+
+It creates the same objects as the GKE Terraform in
+[gatecrest-labs/terraform-scripts](https://github.com/gatecrest-labs/terraform-scripts), so deploy
+with one or the other. Secrets stay out of the chart: you create a Kubernetes Secret and Helm's
+notes print the command. The chart's [README](charts/4thealth-plus/README.md) lists the settings.
 
 ## Security Notes
 
