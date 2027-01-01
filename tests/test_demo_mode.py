@@ -392,6 +392,32 @@ def test_demo_network_diagram_live_mode_has_synthetic_link_state(demo_app):
     )
 
 
+def test_demo_network_diagram_details_card(demo_app):
+    client = demo_app.test_client()
+    _sign_in(client)
+    resp = client.get("/api/diagram/adoms/Ent-1/devices/FW-DAL-CORE/details")
+    assert resp.status_code == 200
+    card = resp.get_json()
+    assert card["model"] == "FortiGate-600F"
+    assert card["ha"]["mode"] == "a-p"
+    assert [m["role"] for m in card["ha"]["members"]] == ["primary", "secondary"]
+    assert card["policy_packages"]
+    assert card["health"]["cpu"] == 34.0
+    assert card["health"]["sessions"] == 182400
+    assert card["ipsec"]["dialup_clients"] == 2
+    assert card["routing"]["bgp"] == {"up": 1, "total": 2, "down": ["192.0.2.2"]}
+    assert card["routing"]["ospf"]["up"] == 1
+    assert card["license"] is not None
+    assert card["unread"] == []
+    msp = client.get("/api/diagram/adoms/Ent-1/devices/FW-MSP-EDGE/details").get_json()
+    assert msp["health"]["status"] == "yellow"
+    assert msp["interfaces"]["down_names"] == ["port1"]
+    assert msp["ipsec"]["down_names"] == ["to-partner"]
+    # Any other demo firewall gets steady made-up usage figures.
+    other = client.get("/api/diagram/adoms/Ent-1/devices/FW-Ent-1-0001/details")
+    assert other.get_json()["health"]["cpu"] is not None
+
+
 def test_demo_viewer_has_the_network_diagram_tab(demo_app):
     client = demo_app.test_client()
     token = _sign_in(client, "demo-viewer")

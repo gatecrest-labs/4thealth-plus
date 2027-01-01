@@ -25,7 +25,9 @@ is unset, demo mode picks a random one at start-up (sessions end on restart).
   share a `/30` and an IPsec tunnel; `FW-BRANCH-07` is out of sync and has no link
   to the others, so it draws behind a cloud.
   In **Live** mode they get synthetic link state: the `/30`, one SD-WAN port and
-  one tunnel are down, and two dial-up clients are connected.
+  one tunnel are down, and two dial-up clients are connected. Their **Full
+  details** cards show seeded CPU, memory, sessions and BGP/OSPF neighbors; every
+  other demo firewall answers steady made-up CPU, memory and session figures.
 - **Two accounts:**
 
   | User | Role | Sees |
